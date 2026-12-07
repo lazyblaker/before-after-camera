@@ -37,3 +37,27 @@ All must-haves in progress.json are true, the Pages workflow is pushed, and READ
 (https://lazyblaker.github.io/before-after-camera/). Finish with a short summary of what works,
 what you could not verify (e.g. real camera on a phone), and anything Blaker must do by hand
 (e.g. enabling Pages in repo settings).
+
+## Amendment (added by Blaker while you were working) — must have
+7. Second alignment mode for the after shot, because the semi-transparent overlay is sometimes hard to see:
+   a left/right split view — the before photo on one half and the live camera on the other half, at the same scale,
+   so he can match the angle by comparing edges. Let him switch between "疊圖" (overlay) and "左右" (split) modes
+   with one tap, and remember the last mode used. Add it to progress.json like the other must-haves.
+8. (Nice to have, after must-haves) Tilt level helper: when the before photo is taken, save the phone's tilt
+   (DeviceOrientation beta/gamma; ignore compass heading, it is unreliable indoors near metal AC units).
+   During the after shot, show a simple level indicator comparing current tilt to the saved tilt.
+   Keep it forgiving: anything within about ±5° counts as matched (turn green); it is only a rough guide,
+   never block the shutter. Handle iOS permission prompt and devices without sensors gracefully (just hide it).
+
+## Amendment 2 (2026-12-07, from Blaker) — simplify; overrides earlier items where they conflict
+This is a general before/after photo app, not only for cleaning jobs.
+9. Remove jobs entirely: no customer, address, date-entry or scene/job fields, no job list. Remove the optional shop name.
+10. Opening the app goes straight to the live camera, ready to take a "before" photo with one tap. No forms, no setup screens.
+11. Flexible flow: after a before shot the user can take its after shot immediately, OR keep shooting more before photos (e.g. 10 in a row) and do the after shots later. Keep a simple strip/list of pairs showing which still need an after; tapping one opens the after-shot screen for it. Pairs persist offline (IndexedDB).
+12. Labels everywhere (UI and exported image) are 「前」 and 「後」, never 「清潔前」「清潔後」.
+13. Left/right split mode: the before photo must be shown COMPLETE and uncropped (object-fit: contain, letterboxed) so the whole before frame can be compared; the live camera fills the other half. Overlay mode stays available.
+Keep: retake/delete, export/share, offline PWA, the tilt guide (±5°, never blocks shutter). Update progress.json (remove/rename job-related items, add these), tests, and README (zh-TW) to match.
+
+## Working principles (apply to every round)
+- Subtract before you add: for Amendment 2, first delete the job/customer/scene/shop-name code, UI, storage fields, tests and docs that are no longer needed (dead code, unused state, obsolete progress.json items), confirm tests still pass, and only then build the new flow. Prefer the smallest diff that meets the spec; no new abstractions or layers unless removing code made them necessary.
+- Prove it works on the real artifact before declaring done: run the full unit and Playwright suites, then load the built site (and the deployed Pages URL after push) in a headless browser and walk the actual user flows — open app straight to camera, take several befores, take an after later, split mode shows the whole before photo uncropped, export labeled 前/後 — and capture screenshots as evidence. Report anything that could not be verified (real camera, real sensors, LINE share) explicitly instead of assuming it works.
