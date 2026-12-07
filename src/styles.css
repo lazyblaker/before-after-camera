@@ -450,7 +450,55 @@ input:focus-visible {
 }
 
 .ghost {
+  opacity: var(--ghost, 0.35);
   pointer-events: none;
+}
+
+.finder.is-split .ghost {
+  opacity: 1;
+  clip-path: inset(0 50% 0 0);
+}
+
+.finder.is-split video {
+  clip-path: inset(0 0 0 50%);
+}
+
+.split-line {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #ffe14a;
+  pointer-events: none;
+}
+
+.finder.is-split .split-line {
+  display: block;
+}
+
+.align .segment {
+  gap: 8px;
+}
+
+.align .segment button {
+  min-height: 56px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.75);
+}
+
+.align .segment button[aria-pressed="true"] {
+  background: #ffe14a;
+  color: #142420;
+  border-color: #ffe14a;
+}
+
+.align-slider[hidden] {
+  display: none;
 }
 
 .cam-status {

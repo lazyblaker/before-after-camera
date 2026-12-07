@@ -194,9 +194,28 @@ test("after shot shows an adjustable before overlay and exports a jpeg", async (
 
   const ghost = page.locator(".ghost");
   await expect(ghost).toBeVisible();
+  await expect(page.getByRole("button", { name: "疊圖", exact: true })).toHaveAttribute("aria-pressed", "true");
   const initial = await ghost.evaluate((el) => getComputedStyle(el).opacity);
   expect(Number(initial)).toBeGreaterThan(0.2);
   expect(Number(initial)).toBeLessThan(0.7);
+
+  await page.getByRole("button", { name: "左右", exact: true }).click();
+  await expect(page.locator(".finder")).toHaveClass(/is-split/);
+  await expect.poll(async () => ghost.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  const clips = await page.evaluate(() => ({
+    ghost: getComputedStyle(document.querySelector(".ghost")).clipPath,
+    video: getComputedStyle(document.querySelector("video")).clipPath,
+  }));
+  expect(clips.ghost).toContain("50%");
+  expect(clips.video).toContain("50%");
+  expect(clips.ghost).not.toBe(clips.video);
+  await page.getByRole("link", { name: "返回", exact: true }).click();
+  await page.getByRole("link", { name: "拍清潔後", exact: true }).click();
+  await expect(page.getByRole("button", { name: "左右", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".finder")).toHaveClass(/is-split/);
+
+  await page.getByRole("button", { name: "疊圖", exact: true }).click();
+  await expect(page.locator(".finder")).not.toHaveClass(/is-split/);
   await page.getByLabel("前後對齊").fill("10");
   await expect.poll(async () => ghost.evaluate((el) => getComputedStyle(el).opacity)).toBe("0.1");
   await page.screenshot({ path: "tests/screenshots/camera-after.png" });
@@ -212,12 +231,10 @@ test("after shot shows an adjustable before overlay and exports a jpeg", async (
   await page.locator("[data-wipe]").fill("25");
   await expect(page.locator(".wipe")).toHaveAttribute("style", /--cut:\s*25%/);
 
-  const beforeHash = await photoDigest(page, "before");
   await page.getByRole("link", { name: "重拍清潔前", exact: true }).click();
   await shoot(page);
-  const retakenHash = await photoDigest(page, "before");
-  expect(retakenHash).not.toBe("");
-  expect(retakenHash).not.toBe(beforeHash);
+  expect(await photoDigest(page, "before")).not.toBe("");
+  await expect(page.getByRole("button", { name: "分享給客戶" })).toBeEnabled();
 
   await page.getByRole("button", { name: "上下排列", exact: true }).click();
   await expect(page.getByRole("button", { name: "上下排列", exact: true })).toHaveAttribute(

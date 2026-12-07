@@ -27,6 +27,7 @@ let stream = null;
 let pendingShot = null;
 let shotMode = "live";
 let ghostOpacity = 35;
+let alignMode = "overlay";
 let pendingConfirm = null;
 let route = { name: "home" };
 let toastTimer = 0;
@@ -253,18 +254,26 @@ function cameraHtml(pair, which) {
     </div>`;
   }
 
+  const split = which === "after" && alignMode === "split";
   const ghost =
     which === "after" && pair.before
-      ? `<img class="ghost" alt="" src="${blobUrl(pair.before)}" style="opacity:${ghostOpacity / 100}">`
+      ? `<img class="ghost" alt="" src="${blobUrl(pair.before)}" style="--ghost:${ghostOpacity / 100}">`
       : "";
-  const slider =
+  const align =
     which === "after"
-      ? `<label class="align">前後對齊
-          <input type="range" min="0" max="70" value="${ghostOpacity}" data-opacity>
-        </label>`
+      ? `<div class="align">
+          <div class="segment align-modes" role="group" aria-label="對齊方式">
+            <button type="button" data-action="align-mode" data-mode="overlay" aria-pressed="${split ? "false" : "true"}">疊圖</button>
+            <button type="button" data-action="align-mode" data-mode="split" aria-pressed="${split ? "true" : "false"}">左右</button>
+          </div>
+          <label class="align-slider" ${split ? "hidden" : ""}>前後對齊
+            <input type="range" min="0" max="70" value="${ghostOpacity}" data-opacity>
+          </label>
+        </div>
+        <div class="split-line" aria-hidden="true"></div>`
       : "";
   return `<div class="camera">
-    <div class="finder">
+    <div class="finder${split ? " is-split" : ""}">
       <video autoplay playsinline muted></video>
       ${ghost}
       <p class="cam-status">正在開啟相機…</p>
@@ -272,7 +281,7 @@ function cameraHtml(pair, which) {
         <a class="back" href="${back}">返回</a>
         <div class="cam-titles"><h1>${title}</h1><p>${esc(pair.label)}</p></div>
       </header>
-      ${slider}
+      ${align}
     </div>
     <div class="shutter-row" data-live-controls>
       <button type="button" class="shutter" data-action="shutter" disabled aria-label="拍照"></button>
@@ -302,6 +311,19 @@ function settingsHtml(shopName) {
       <h2>加到主畫面</h2>
       <p class="note">用 Chrome 打開這個網頁，點選單裡的「加到主畫面」或「安裝應用程式」。加完之後，沒有網路也能拍。</p>
     </main>`;
+}
+
+function applyAlignMode() {
+  const finder = document.querySelector(".finder");
+  if (!finder) return;
+  finder.classList.toggle("is-split", alignMode === "split");
+  const slider = document.querySelector(".align-slider");
+  if (slider) slider.hidden = alignMode === "split";
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === alignMode ? "true" : "false");
+  }
+  const ghost = document.querySelector(".ghost");
+  if (ghost && alignMode !== "split") ghost.style.setProperty("--ghost", String(ghostOpacity / 100));
 }
 
 function showFileFallback() {
@@ -358,6 +380,10 @@ async function build() {
     const job = await getJob(pair.jobId);
     if (!job) return { html: missingHtml("找不到這份工作") };
     if (route.name === "pair") return { html: pairHtml(job, pair) };
+    if (route.which === "after") {
+      const stored = await getSetting("alignMode", "overlay");
+      alignMode = stored === "split" ? "split" : "overlay";
+    }
     if (route.which === "after" && !pair.before) {
       go(`#/camera/${pair.id}/before`);
       return { redirected: true, html: "" };
@@ -561,6 +587,12 @@ async function onClick(event) {
     }
     return;
   }
+  if (action === "align-mode") {
+    alignMode = el.dataset.mode === "split" ? "split" : "overlay";
+    applyAlignMode();
+    enqueueSave(() => setSetting("alignMode", alignMode));
+    return;
+  }
   if (action === "layout") {
     for (const button of document.querySelectorAll("[data-layout]")) {
       button.setAttribute("aria-pressed", button === el ? "true" : "false");
@@ -651,7 +683,7 @@ async function onInput(event) {
   if (el.dataset.opacity != null) {
     ghostOpacity = Number(el.value);
     const ghost = document.querySelector(".ghost");
-    if (ghost) ghost.style.opacity = String(ghostOpacity / 100);
+    if (ghost && alignMode !== "split") ghost.style.setProperty("--ghost", String(ghostOpacity / 100));
     return;
   }
   if (el.dataset.wipe != null) {

@@ -35,6 +35,12 @@
       "name": "離線與主畫面",
       "description": "第一次開啟後可離線使用（service worker），含 manifest 與圖示，可加到主畫面。",
       "passes": true
+    },
+    {
+      "id": "align-split",
+      "name": "左右對齊",
+      "description": "拍清潔後時可一鍵在疊圖與左右分割之間切換。左右模式把清潔前與即時畫面各放一半、同一比例，方便對邊緣，並記住上次的模式。",
+      "passes": true
     }
   ]
 }
