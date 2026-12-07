@@ -10,7 +10,6 @@ import {
   getSetting,
   listJobs,
   listPairs,
-  setPairPhoto,
   setSetting,
   updateJob,
   updatePair,
@@ -19,6 +18,7 @@ import { collageFileName, comparisonFileName, displayCustomer, formatJobDate } f
 import { esc } from "./html.js";
 import { parseRoute } from "./router.js";
 import { shareOrDownload } from "./share.js";
+import { tiltDelta, tiltMatched, tiltNeedsPermission, tiltSupported } from "./tilt.js";
 
 const CHIPS = ["落地窗", "冷氣濾網", "紗窗", "浴室玻璃", "洗衣機", "抽油煙機"];
 
@@ -28,6 +28,11 @@ let pendingShot = null;
 let shotMode = "live";
 let ghostOpacity = 35;
 let alignMode = "overlay";
+let savedTilt = null;
+let latestTilt = null;
+let tiltThisSession = false;
+let tiltListening = false;
+let tiltPermitted = false;
 let pendingConfirm = null;
 let route = { name: "home" };
 let toastTimer = 0;
@@ -55,6 +60,81 @@ function revokeUrls() {
 function stopCamera() {
   stopStream(stream);
   stream = null;
+}
+
+function stopTilt() {
+  if (!tiltListening) return;
+  tiltListening = false;
+  window.removeEventListener("deviceorientation", onTilt);
+}
+
+function startTilt() {
+  if (tiltListening || !tiltSupported()) return;
+  tiltListening = true;
+  window.addEventListener("deviceorientation", onTilt);
+}
+
+function onTilt(event) {
+  if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+  latestTilt = { beta: event.beta, gamma: event.gamma };
+  tiltThisSession = true;
+  updateLevel();
+}
+
+function updateLevel() {
+  const level = document.querySelector("[data-level]");
+  if (!level) return;
+  if (route.which !== "after" || !savedTilt || !latestTilt) {
+    level.hidden = true;
+    return;
+  }
+  const beta = tiltDelta(latestTilt.beta, savedTilt.beta);
+  const gamma = tiltDelta(latestTilt.gamma, savedTilt.gamma);
+  const matched = tiltMatched(savedTilt, latestTilt);
+  level.hidden = false;
+  level.classList.toggle("matched", matched);
+  const readout = level.querySelector(".level-readout");
+  if (readout) {
+    readout.textContent = matched ? "水平對上了" : `左右 ${Math.round(gamma)}°  前後 ${Math.round(beta)}°`;
+  }
+  const bubble = level.querySelector(".level-bubble");
+  if (bubble) {
+    const shift = Math.max(-28, Math.min(28, gamma * 2));
+    bubble.style.transform = `translateX(${shift}px)`;
+  }
+}
+
+function setupTilt() {
+  const permit = document.querySelector("[data-action=tilt-permit]");
+  const level = document.querySelector("[data-level]");
+  if (level) level.hidden = true;
+  if (!tiltSupported()) {
+    if (permit) permit.hidden = true;
+    return;
+  }
+  if (tiltNeedsPermission() && !tiltPermitted) {
+    const useful = route.which === "before" || Boolean(savedTilt);
+    if (permit) permit.hidden = !useful;
+    return;
+  }
+  if (permit) permit.hidden = true;
+  startTilt();
+}
+
+async function grantTilt() {
+  const permit = document.querySelector("[data-action=tilt-permit]");
+  try {
+    const result = await DeviceOrientationEvent.requestPermission();
+    if (result !== "granted") {
+      if (permit) permit.hidden = true;
+      return;
+    }
+    tiltPermitted = true;
+    if (permit) permit.hidden = true;
+    startTilt();
+  } catch {
+    if (permit) permit.hidden = true;
+  }
 }
 
 function toast(message) {
@@ -281,6 +361,11 @@ function cameraHtml(pair, which) {
         <a class="back" href="${back}">返回</a>
         <div class="cam-titles"><h1>${title}</h1><p>${esc(pair.label)}</p></div>
       </header>
+      <button type="button" class="level-permit" data-action="tilt-permit" hidden>看水平</button>
+      <div class="level" data-level hidden>
+        <span class="level-track" aria-hidden="true"><span class="level-bubble"></span></span>
+        <span class="level-readout">水平</span>
+      </div>
       ${align}
     </div>
     <div class="shutter-row" data-live-controls>
@@ -336,6 +421,9 @@ function showFileFallback() {
 }
 
 async function mountCamera(token) {
+  latestTilt = null;
+  tiltThisSession = false;
+  setupTilt();
   const video = document.querySelector("video");
   if (!video) return;
   const result = await startRearCamera(video);
@@ -380,6 +468,8 @@ async function build() {
     const job = await getJob(pair.jobId);
     if (!job) return { html: missingHtml("找不到這份工作") };
     if (route.name === "pair") return { html: pairHtml(job, pair) };
+    savedTilt =
+      pair.tilt && Number.isFinite(pair.tilt.beta) && Number.isFinite(pair.tilt.gamma) ? pair.tilt : null;
     if (route.which === "after") {
       const stored = await getSetting("alignMode", "overlay");
       alignMode = stored === "split" ? "split" : "overlay";
@@ -401,6 +491,7 @@ async function render() {
   await saveChain;
   const token = ++renderGen;
   stopCamera();
+  stopTilt();
   revokeUrls();
   route = parseRoute(location.hash);
   if (!location.hash.startsWith("#/camera")) {
@@ -444,9 +535,14 @@ async function onAccept() {
   const which = route.which;
   const pairId = route.pairId;
   if (!blob) return;
+  const patch = { [which]: blob };
+  if (which === "before") {
+    patch.tilt =
+      tiltThisSession && latestTilt ? { beta: latestTilt.beta, gamma: latestTilt.gamma } : null;
+  }
   pendingShot = null;
   shotMode = "live";
-  await setPairPhoto(pairId, which, blob);
+  await updatePair(pairId, patch);
   const pair = await getPair(pairId);
   if (which === "before" && pair && !pair.after) go(`#/camera/${pairId}/after`);
   else if (pair) go(`#/job/${pair.jobId}/pair/${pairId}`);
@@ -585,6 +681,10 @@ async function onClick(event) {
       input.value = el.dataset.chip || "";
       input.focus();
     }
+    return;
+  }
+  if (action === "tilt-permit") {
+    await grantTilt();
     return;
   }
   if (action === "align-mode") {

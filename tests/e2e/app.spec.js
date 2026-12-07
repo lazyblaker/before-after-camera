@@ -396,3 +396,87 @@ test("the installed app shell still opens offline", async ({ page }) => {
   await expect(page.getByRole("link", { name: "新增工作", exact: true })).toBeVisible();
   await page.context().setOffline(false);
 });
+
+async function dispatchTilt(page, beta, gamma) {
+  await page.evaluate(({ beta, gamma }) => {
+    const event = new Event("deviceorientation");
+    Object.defineProperty(event, "beta", { value: beta });
+    Object.defineProperty(event, "gamma", { value: gamma });
+    window.dispatchEvent(event);
+  }, { beta, gamma });
+}
+
+async function openBeforeCamera(page, customer) {
+  await page.goto("./");
+  await page.getByRole("link", { name: "新增工作", exact: true }).click();
+  await page.getByLabel("客戶名稱（可留空）").fill(customer);
+  await page.getByRole("button", { name: "建立工作" }).click();
+  await page.getByRole("link", { name: "新增一組", exact: true }).click();
+  await page.getByRole("button", { name: "落地窗", exact: true }).click();
+  await page.getByRole("button", { name: "拍清潔前", exact: true }).click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-action="shutter"]');
+    return Boolean(button && !button.disabled);
+  });
+}
+
+test("the level turns green within about five degrees and does not block the shutter", async ({ page }) => {
+  await page.addInitScript(() => {
+    const sensor = window.DeviceOrientationEvent;
+    if (!sensor || typeof sensor.requestPermission !== "function") return;
+    Object.defineProperty(sensor, "requestPermission", { value: undefined, configurable: true });
+  });
+  await openBeforeCamera(page, "水平測試");
+  await expect(page.locator("[data-action=tilt-permit]")).toBeHidden();
+  await expect(page.locator("[data-level]")).toBeHidden();
+  await dispatchTilt(page, 10, 2);
+  await page.getByRole("button", { name: "拍照", exact: true }).click();
+  await page.getByRole("button", { name: "用這張", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "清潔後" })).toBeVisible();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-action="shutter"]');
+    return Boolean(button && !button.disabled);
+  });
+  await expect(page.locator("[data-level]")).toBeHidden();
+  await dispatchTilt(page, 14, -2);
+  await expect(page.locator("[data-level]")).toHaveClass(/matched/);
+  await expect(page.locator(".level-readout")).toHaveText("水平對上了");
+  await dispatchTilt(page, 30, 2);
+  await expect(page.locator("[data-level]")).toBeVisible();
+  await expect(page.locator("[data-level]")).not.toHaveClass(/matched/);
+  await expect(page.getByRole("button", { name: "拍照", exact: true })).toBeEnabled();
+});
+
+test("iOS asks before reading tilt, and a denial hides the guide", async ({ browser, baseURL }) => {
+  const granted = await phoneContext(browser, baseURL, () => {
+    DeviceOrientationEvent.requestPermission = () => {
+      window.__tiltAsked = (window.__tiltAsked || 0) + 1;
+      return Promise.resolve("granted");
+    };
+  });
+  await openBeforeCamera(granted.page, "手機許可");
+  await granted.page.getByRole("button", { name: "看水平", exact: true }).click();
+  expect(await granted.page.evaluate(() => window.__tiltAsked)).toBe(1);
+  await expect(granted.page.getByRole("button", { name: "看水平", exact: true })).toBeHidden();
+  await dispatchTilt(granted.page, 1, 1);
+  await granted.page.getByRole("button", { name: "拍照", exact: true }).click();
+  await granted.page.getByRole("button", { name: "用這張", exact: true }).click();
+  await granted.page.waitForFunction(() => {
+    const button = document.querySelector('[data-action="shutter"]');
+    return Boolean(button && !button.disabled);
+  });
+  await expect(granted.page.getByRole("button", { name: "看水平", exact: true })).toBeHidden();
+  await dispatchTilt(granted.page, 4, -3);
+  await expect(granted.page.locator("[data-level]")).toHaveClass(/matched/);
+  await granted.context.close();
+
+  const denied = await phoneContext(browser, baseURL, () => {
+    DeviceOrientationEvent.requestPermission = () => Promise.resolve("denied");
+  });
+  await openBeforeCamera(denied.page, "沒有感應");
+  await denied.page.getByRole("button", { name: "看水平", exact: true }).click();
+  await expect(denied.page.getByRole("button", { name: "看水平", exact: true })).toBeHidden();
+  await expect(denied.page.locator("[data-level]")).toBeHidden();
+  await expect(denied.page.getByRole("button", { name: "拍照", exact: true })).toBeEnabled();
+  await denied.context.close();
+});

@@ -501,6 +501,68 @@ input:focus-visible {
   display: none;
 }
 
+.level,
+.level-permit {
+  position: absolute;
+  z-index: 3;
+  top: calc(72px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #ffe14a;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.level[hidden],
+.level-permit[hidden] {
+  display: none;
+}
+
+.level.matched {
+  background: #1c7c32;
+  color: #fff;
+}
+
+.level-track {
+  position: relative;
+  width: 72px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.level-bubble {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #ffe14a;
+}
+
+.level.matched .level-bubble {
+  background: #fff;
+}
+
+.level-permit {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  background: #ffe14a;
+  color: #142420;
+  font-weight: 700;
+}
+
 .cam-status {
   position: absolute;
   inset: 0;
