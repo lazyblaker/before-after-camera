@@ -85,6 +85,11 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+button.back {
+  border: 0;
+  background: transparent;
+}
+
 .back,
 .top-link {
   color: #ffe14a;
@@ -107,10 +112,6 @@ input:focus-visible {
   padding: 16px 16px calc(112px + env(safe-area-inset-bottom));
 }
 
-.screen.tall-dock {
-  padding-bottom: calc(188px + env(safe-area-inset-bottom));
-}
-
 .note {
   max-width: 34em;
 }
@@ -128,10 +129,8 @@ input:focus-visible {
   font-weight: 700;
 }
 
-.field input[name="customerName"],
-.field input[name="address"],
-.field input[name="label"],
-.field input[name="shopName"] {
+.field input[type="text"],
+.field input:not([type]) {
   min-height: 56px;
   padding: 8px 12px;
   border: 2px solid #5e7772;
@@ -246,20 +245,6 @@ input:focus-visible {
 
 .split-mark span:last-child {
   background: #f7fbfa;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chips button {
-  min-height: 52px;
-  padding: 8px 14px;
-  border: 2px solid #5e7772;
-  background: #f7fbfa;
-  font-weight: 700;
 }
 
 .shot-grid {
@@ -455,12 +440,21 @@ input:focus-visible {
 }
 
 .finder.is-split .ghost {
+  inset: 0 auto 0 0;
+  width: 50%;
+  height: 100%;
+  object-fit: contain;
   opacity: 1;
-  clip-path: inset(0 50% 0 0);
+  clip-path: none;
+  background: #000;
 }
 
 .finder.is-split video {
-  clip-path: inset(0 0 0 50%);
+  inset: 0 0 0 auto;
+  width: 50%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: none;
 }
 
 .split-line {
@@ -589,6 +583,11 @@ input:focus-visible {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
+.cam-titles {
+  flex: 1;
+  min-width: 0;
+}
+
 .cam-titles h1 {
   font-size: 1.35rem;
   line-height: 1.2;
@@ -610,6 +609,35 @@ input:focus-visible {
   padding: 36px 16px 12px;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
   font-weight: 700;
+}
+
+.queue {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 12px 10px;
+  background: #111;
+}
+
+.queue-item {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 76px;
+  min-height: 64px;
+  color: #ffe14a;
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.queue-item img {
+  width: 76px;
+  height: 48px;
+  object-fit: cover;
+  background: #000;
 }
 
 .shutter-row {

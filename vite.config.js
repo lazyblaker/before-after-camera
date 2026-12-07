@@ -13,9 +13,9 @@ export default defineConfig({
       injectRegister: "auto",
       includeAssets: ["icons/*.png"],
       manifest: {
-        name: "清潔前後對照",
+        name: "前後對照",
         short_name: "前後對照",
-        description: "拍清潔前與清潔後，合成對照圖傳給客戶。",
+        description: "拍一張前，再從同一個角度拍後，合成對照圖。",
         lang: "zh-TW",
         dir: "ltr",
         start_url: "./",

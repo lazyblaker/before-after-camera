@@ -12,7 +12,7 @@ export async function shareOrDownload(blob, filename) {
   const file = new File([blob], filename, { type: "image/jpeg" });
   if (canShareFile(file)) {
     try {
-      await navigator.share({ files: [file], title: "清潔前後對照" });
+      await navigator.share({ files: [file], title: "前後對照" });
       return "shared";
     } catch (error) {
       if (error?.name === "AbortError") return "aborted";

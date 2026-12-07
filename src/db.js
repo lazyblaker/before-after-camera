@@ -1,7 +1,7 @@
 import { deleteDB, openDB } from "idb";
 
 const DB_NAME = "before-after";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise = null;
 let lastTick = 0;
@@ -15,12 +15,16 @@ function now() {
 function openDatabase() {
   if (!dbPromise) {
     dbPromise = openDB(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const jobs = db.createObjectStore("jobs", { keyPath: "id" });
-        jobs.createIndex("by_updated", "updatedAt");
-        const pairs = db.createObjectStore("pairs", { keyPath: "id" });
-        pairs.createIndex("by_job", "jobId");
-        db.createObjectStore("settings", { keyPath: "key" });
+      upgrade(db, oldVersion, _newVersion, transaction) {
+        if (!db.objectStoreNames.contains("pairs")) {
+          db.createObjectStore("pairs", { keyPath: "id" });
+        } else if (oldVersion < 2 && transaction.objectStore("pairs").indexNames.contains("by_job")) {
+          transaction.objectStore("pairs").deleteIndex("by_job");
+        }
+        if (!db.objectStoreNames.contains("settings")) {
+          db.createObjectStore("settings", { keyPath: "key" });
+        }
+        if (db.objectStoreNames.contains("jobs")) db.deleteObjectStore("jobs");
       },
     });
   }
@@ -41,80 +45,25 @@ export async function resetDatabase() {
   lastTick = 0;
 }
 
-export async function createJob({ customerName = "", address = "" } = {}) {
-  const createdAt = now();
-  const job = {
-    id: crypto.randomUUID(),
-    customerName: String(customerName).trim(),
-    address: String(address).trim(),
-    createdAt,
-    updatedAt: createdAt,
-    pairCount: 0,
-  };
-  const db = await openDatabase();
-  await db.put("jobs", job);
-  return job;
-}
-
-export async function listJobs() {
-  const db = await openDatabase();
-  const jobs = await db.getAll("jobs");
-  jobs.sort((a, b) => b.updatedAt - a.updatedAt);
-  return jobs;
-}
-
-export async function getJob(jobId) {
-  const db = await openDatabase();
-  return db.get("jobs", jobId);
-}
-
-export async function updateJob(jobId, patch) {
-  const db = await openDatabase();
-  const job = await db.get("jobs", jobId);
-  if (!job) return null;
-  const next = {
-    ...job,
-    ...patch,
-    id: job.id,
-    createdAt: job.createdAt,
-    updatedAt: now(),
-  };
-  if (typeof next.customerName === "string") next.customerName = next.customerName.trim();
-  if (typeof next.address === "string") next.address = next.address.trim();
-  await db.put("jobs", next);
-  return next;
-}
-
-export async function createPair(jobId, label) {
-  const db = await openDatabase();
-  const tx = db.transaction(["jobs", "pairs"], "readwrite");
-  const job = await tx.objectStore("jobs").get(jobId);
-  if (!job) {
-    await tx.done;
-    throw new Error("找不到這份工作");
-  }
+export async function createPair() {
   const createdAt = now();
   const pair = {
     id: crypto.randomUUID(),
-    jobId,
-    label: String(label ?? "").trim() || "未命名位置",
     layout: "side",
     before: null,
     after: null,
+    tilt: null,
     createdAt,
     updatedAt: createdAt,
   };
-  await tx.objectStore("pairs").put(pair);
-  job.pairCount = (job.pairCount || 0) + 1;
-  job.updatedAt = createdAt;
-  await tx.objectStore("jobs").put(job);
-  await tx.done;
+  const db = await openDatabase();
+  await db.put("pairs", pair);
   return pair;
 }
 
-export async function listPairs(jobId) {
+export async function listPairs() {
   const db = await openDatabase();
-  const pairs = await db.getAllFromIndex("pairs", "by_job", jobId);
+  const pairs = await db.getAll("pairs");
   pairs.sort((a, b) => a.createdAt - b.createdAt);
   return pairs;
 }
@@ -128,24 +77,14 @@ export async function updatePair(pairId, patch) {
   const db = await openDatabase();
   const pair = await db.get("pairs", pairId);
   if (!pair) return null;
-  const updatedAt = now();
   const next = {
     ...pair,
     ...patch,
     id: pair.id,
-    jobId: pair.jobId,
     createdAt: pair.createdAt,
-    updatedAt,
+    updatedAt: now(),
   };
-  if (typeof next.label === "string") {
-    next.label = next.label.trim() || "未命名位置";
-  }
   await db.put("pairs", next);
-  const job = await db.get("jobs", pair.jobId);
-  if (job) {
-    job.updatedAt = updatedAt;
-    await db.put("jobs", job);
-  }
   return next;
 }
 
@@ -156,31 +95,7 @@ export async function setPairPhoto(pairId, which, blob) {
 
 export async function deletePair(pairId) {
   const db = await openDatabase();
-  const tx = db.transaction(["jobs", "pairs"], "readwrite");
-  const pair = await tx.objectStore("pairs").get(pairId);
-  if (!pair) {
-    await tx.done;
-    return;
-  }
-  await tx.objectStore("pairs").delete(pairId);
-  const job = await tx.objectStore("jobs").get(pair.jobId);
-  if (job) {
-    job.pairCount = Math.max(0, (job.pairCount || 0) - 1);
-    job.updatedAt = now();
-    await tx.objectStore("jobs").put(job);
-  }
-  await tx.done;
-}
-
-export async function deleteJob(jobId) {
-  const db = await openDatabase();
-  const tx = db.transaction(["jobs", "pairs"], "readwrite");
-  const pairs = await tx.objectStore("pairs").index("by_job").getAll(jobId);
-  await tx.objectStore("jobs").delete(jobId);
-  for (const pair of pairs) {
-    await tx.objectStore("pairs").delete(pair.id);
-  }
-  await tx.done;
+  await db.delete("pairs", pairId);
 }
 
 export async function getSetting(key, fallback = "") {

@@ -4,16 +4,9 @@ export function parseRoute(hash) {
     .split("/")
     .filter(Boolean);
 
-  if (parts.length === 0) return { name: "home" };
-  if (parts[0] === "new") return { name: "new-job" };
-  if (parts[0] === "settings") return { name: "settings" };
-  if (parts[0] === "job" && parts[1] && parts[2] === "new-pair") {
-    return { name: "new-pair", jobId: parts[1] };
-  }
-  if (parts[0] === "job" && parts[1] && parts[2] === "pair" && parts[3]) {
-    return { name: "pair", jobId: parts[1], pairId: parts[3] };
-  }
-  if (parts[0] === "job" && parts[1]) return { name: "job", jobId: parts[1] };
+  if (parts.length === 0) return { name: "home", which: "before", pairId: null };
+  if (parts[0] === "list") return { name: "list" };
+  if (parts[0] === "pair" && parts[1]) return { name: "pair", pairId: parts[1] };
   if (parts[0] === "camera" && parts[1]) {
     return {
       name: "camera",
@@ -21,5 +14,5 @@ export function parseRoute(hash) {
       which: parts[2] === "after" ? "after" : "before",
     };
   }
-  return { name: "home" };
+  return { name: "home", which: "before", pairId: null };
 }
