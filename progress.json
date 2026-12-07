@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": "jobs",
+      "name": "工作與多組對照",
+      "description": "建立工作（客戶名稱與地址可留空、日期自動）。一份工作可有多組清潔前／清潔後（例如客廳落地窗、冷氣濾網）。",
+      "passes": true
+    },
+    {
+      "id": "before-shot",
+      "name": "清潔前拍照",
+      "description": "用後鏡頭拍照（getUserMedia，失敗時改用帶 capture 的檔案選擇）。",
+      "passes": true
+    },
+    {
+      "id": "after-overlay",
+      "name": "清潔後對齊疊圖",
+      "description": "拍清潔後時，畫面疊上半透明的清潔前照片，透明度可調。",
+      "passes": true
+    },
+    {
+      "id": "composite-export",
+      "name": "合成並分享",
+      "description": "左右並排或上下排列，標示清潔前、清潔後、日期，以及設定裡的店名。輸出 JPEG，可用 Web Share 分享（含下載備援）。",
+      "passes": true
+    },
+    {
+      "id": "retake-delete",
+      "name": "重拍與刪除",
+      "description": "可重拍其中一張；刪除一組或整份工作前會先確認。",
+      "passes": true
+    },
+    {
+      "id": "offline-pwa",
+      "name": "離線與主畫面",
+      "description": "第一次開啟後可離線使用（service worker），含 manifest 與圖示，可加到主畫面。",
+      "passes": true
+    }
+  ]
+}
