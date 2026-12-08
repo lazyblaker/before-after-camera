@@ -60,9 +60,10 @@ async function photoDigest(page, which) {
       request.onerror = () => reject(request.error);
     });
     db.close();
-    const blob = pairs.at(-1)?.[side];
-    if (!blob) return "";
-    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    const photo = pairs.at(-1)?.[side];
+    const bytes = photo?.bytes || (typeof photo?.arrayBuffer === "function" ? await photo.arrayBuffer() : null);
+    if (!bytes) return "";
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
     return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }, which);
 }

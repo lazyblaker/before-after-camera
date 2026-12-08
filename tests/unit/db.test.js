@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { openDB } from "idb";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createPair,
@@ -9,7 +10,15 @@ import {
   resetDatabase,
   setPairPhoto,
   setSetting,
+  updatePair,
 } from "../../src/db.js";
+
+async function rawPair(id) {
+  const db = await openDB("before-after", 2);
+  const row = await db.get("pairs", id);
+  db.close();
+  return row;
+}
 
 beforeEach(async () => {
   await resetDatabase();
@@ -42,6 +51,46 @@ describe("pairs", () => {
     expect([...new Uint8Array(await stored.before.arrayBuffer())]).toEqual([9, 9, 9, 9]);
     expect([...new Uint8Array(await stored.after.arrayBuffer())]).toEqual([4, 5]);
     expect(stored.before.type).toBe("image/jpeg");
+
+    const raw = await rawPair(pair.id);
+    expect(raw.before).not.toBeInstanceOf(Blob);
+    expect([...new Uint8Array(raw.before.bytes)]).toEqual([9, 9, 9, 9]);
+    expect(raw.before.type).toBe("image/jpeg");
+    expect([...new Uint8Array(raw.after.bytes)]).toEqual([4, 5]);
+  });
+
+  it("keeps the other photo when a record holding a blob is written again", async () => {
+    const pair = await createPair();
+    const db = await openDB("before-after", 2);
+    await db.put("pairs", {
+      ...pair,
+      before: new Blob([Uint8Array.from([7, 8, 9])], { type: "image/jpeg" }),
+      beforeBroken: undefined,
+    });
+    db.close();
+
+    await updatePair(pair.id, { after: new Blob([Uint8Array.from([4, 4])], { type: "image/jpeg" }) });
+    const stored = await getPair(pair.id);
+    expect([...new Uint8Array(await stored.before.arrayBuffer())]).toEqual([7, 8, 9]);
+    expect([...new Uint8Array(await stored.after.arrayBuffer())]).toEqual([4, 4]);
+    const raw = await rawPair(pair.id);
+    expect(raw.before).not.toBeInstanceOf(Blob);
+    expect([...new Uint8Array(raw.before.bytes)]).toEqual([7, 8, 9]);
+  });
+
+  it("reports a photo that has no bytes instead of handing back an empty blob", async () => {
+    const pair = await createPair();
+    const db = await openDB("before-after", 2);
+    await db.put("pairs", {
+      ...pair,
+      before: new Blob([], { type: "image/jpeg" }),
+    });
+    db.close();
+
+    const stored = await getPair(pair.id);
+    expect(stored.before).toBeNull();
+    expect(stored.beforeBroken).toBe(true);
+    expect(stored.afterBroken).toBe(false);
   });
 
   it("stores the last alignment mode", async () => {
