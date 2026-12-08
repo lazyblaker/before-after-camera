@@ -640,6 +640,36 @@ button.back {
   background: #000;
 }
 
+.queue-item .missing {
+  width: 76px;
+  height: 48px;
+  background: #efe7c4;
+  color: #142420;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.photo-broken,
+.missing {
+  background: #efe7c4;
+  color: #142420;
+}
+
+.finder .photo-broken {
+  position: absolute;
+  z-index: 4;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .shutter-row {
   display: grid;
   place-items: center;

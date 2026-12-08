@@ -1,4 +1,4 @@
-import { captureFrame, startRearCamera, stopStream } from "./camera.js";
+import { captureFile, captureFrame, startRearCamera, stopStream } from "./camera.js";
 import { renderComparison } from "./composite.js";
 import { createPair, deletePair, getPair, getSetting, listPairs, setSetting, updatePair } from "./db.js";
 import { comparisonFileName, formatWhen } from "./format.js";
@@ -31,11 +31,36 @@ function enqueueSave(task) {
   });
 }
 
+const BROKEN_PHOTO = "這張沒存好，請重拍";
+
 function blobUrl(blob) {
   if (!blob) return "";
   const url = URL.createObjectURL(blob);
   urls.add(url);
   return url;
+}
+
+function stillHtml(blob, broken, { alt = "", className = "", brokenText = BROKEN_PHOTO } = {}) {
+  if (blob) {
+    const classes = className ? ` class="${className}"` : "";
+    return `<img${classes} alt="${esc(alt)}" src="${blobUrl(blob)}" data-photo>`;
+  }
+  const classes = ["missing", className].filter(Boolean).join(" ");
+  return `<span class="${classes}">${esc(broken ? brokenText : alt)}</span>`;
+}
+
+function watchPhotos() {
+  for (const img of document.querySelectorAll("img[data-photo]")) {
+    const fail = () => {
+      if (!img.isConnected) return;
+      const note = document.createElement("span");
+      note.className = "missing";
+      note.textContent = BROKEN_PHOTO;
+      img.replaceWith(note);
+    };
+    img.addEventListener("error", fail);
+    if (img.complete && img.naturalWidth === 0) fail();
+  }
 }
 
 function revokeUrls() {
@@ -170,11 +195,11 @@ function listHtml(pairs) {
   const rows = pairs.length
     ? `<ul class="rows">${pairs
         .map((pair) => {
-          const pending = pair.before && !pair.after;
+          const pending = (pair.before || pair.beforeBroken) && !pair.after;
           const href = pending ? `#/camera/${pair.id}/after` : `#/pair/${pair.id}`;
           const status = pending ? "缺後" : "可以分享";
-          const before = pair.before ? `<img alt="" src="${blobUrl(pair.before)}">` : '<span class="ph ph-before"></span>';
-          const after = pair.after ? `<img alt="" src="${blobUrl(pair.after)}">` : '<span class="ph ph-after"></span>';
+          const before = thumbHtml(pair.before, pair.beforeBroken, "ph ph-before");
+          const after = thumbHtml(pair.after, pair.afterBroken, "ph ph-after");
           return `<li><a class="row pair-row" href="${href}">
             <span class="split-thumb">${before}${after}</span>
             <span class="row-text">
@@ -191,11 +216,14 @@ function listHtml(pairs) {
     ${dialogHtml()}`;
 }
 
-function shotFigure(which, caption, blob, pairId) {
-  const verb = blob ? "重拍" : "拍";
-  const media = blob
-    ? `<img alt="${esc(caption)}" src="${blobUrl(blob)}">`
-    : `<span class="missing">${esc(caption)}</span>`;
+function thumbHtml(blob, broken, placeholder) {
+  if (blob || broken) return stillHtml(blob, broken, { brokenText: "沒存好" });
+  return `<span class="${placeholder}"></span>`;
+}
+
+function shotFigure(which, caption, blob, broken, pairId) {
+  const verb = blob || broken ? "重拍" : "拍";
+  const media = stillHtml(blob, broken, { alt: caption });
   return `<figure class="shot">
     ${media}
     <figcaption>${esc(caption)}</figcaption>
@@ -207,8 +235,8 @@ function pairHtml(pair) {
   const ready = Boolean(pair.before && pair.after);
   const wipe = ready
     ? `<div class="wipe" style="--cut: 50%">
-        <img class="wipe-before" alt="前" src="${blobUrl(pair.before)}">
-        <img class="wipe-after" alt="後" src="${blobUrl(pair.after)}">
+        ${stillHtml(pair.before, false, { alt: "前", className: "wipe-before" })}
+        ${stillHtml(pair.after, false, { alt: "後", className: "wipe-after" })}
         <div class="wipe-line" aria-hidden="true"></div>
       </div>
       <label class="field range-field">拖曳看前後
@@ -220,8 +248,8 @@ function pairHtml(pair) {
       <p class="note">${esc(formatWhen(pair.createdAt))}</p>
       ${wipe}
       <div class="shot-grid">
-        ${shotFigure("before", "前", pair.before, pair.id)}
-        ${shotFigure("after", "後", pair.after, pair.id)}
+        ${shotFigure("before", "前", pair.before, pair.beforeBroken, pair.id)}
+        ${shotFigure("after", "後", pair.after, pair.afterBroken, pair.id)}
       </div>
       <div class="segment" role="group" aria-label="分享的排法">
         <button type="button" data-action="layout" data-layout="side" aria-pressed="${pair.layout === "stack" ? "false" : "true"}">左右並排</button>
@@ -238,12 +266,12 @@ function choosingNext(pair, which) {
 }
 
 function queueHtml(pairs) {
-  const pending = (pairs || []).filter((pair) => pair.before && !pair.after);
+  const pending = (pairs || []).filter((pair) => (pair.before || pair.beforeBroken) && !pair.after);
   if (!pending.length) return "";
   const items = pending
     .map(
       (pair) =>
-        `<a class="queue-item" href="#/camera/${pair.id}/after"><img alt="" src="${blobUrl(pair.before)}"><span>缺後</span></a>`,
+        `<a class="queue-item" href="#/camera/${pair.id}/after">${stillHtml(pair.before, pair.beforeBroken, { brokenText: "沒存好" })}<span>缺後</span></a>`,
     )
     .join("");
   return `<nav class="queue" aria-label="還沒拍後">${items}</nav>`;
@@ -268,7 +296,7 @@ function cameraHtml(pair, which, pairs) {
          <button type="button" class="btn btn-primary" data-action="accept" data-next="pair">用這張</button>`;
     return `<div class="camera">
       <div class="finder">
-        <img class="review-still" alt="剛拍的照片" src="${blobUrl(pendingShot)}">
+        <img class="review-still" alt="剛拍的照片" src="${blobUrl(pendingShot)}" data-photo>
         <header class="cam-top">${back}<div class="cam-titles"><h1>${title}</h1></div>${trailing}</header>
       </div>
       ${dock(actions, "dock-dark")}
@@ -278,9 +306,13 @@ function cameraHtml(pair, which, pairs) {
 
   const split = which === "after" && alignMode === "split";
   const ghost =
-    which === "after" && pair?.before
-      ? `<img class="ghost" alt="" src="${blobUrl(pair.before)}" style="--ghost:${ghostOpacity / 100}">`
-      : "";
+    which !== "after"
+      ? ""
+      : pair?.before
+        ? `<img class="ghost" alt="" src="${blobUrl(pair.before)}" style="--ghost:${ghostOpacity / 100}" data-photo>`
+        : pair?.beforeBroken
+          ? `<p class="photo-broken">${BROKEN_PHOTO}</p>`
+          : "";
   const align =
     which === "after"
       ? `<div class="align">
@@ -390,7 +422,7 @@ async function build() {
   const pair = route.pairId ? await getPair(route.pairId) : null;
   if (route.name === "camera" && !pair) return { html: missingHtml("找不到這組對照") };
   const which = route.name === "home" ? "before" : route.which;
-  if (which === "after" && pair && !pair.before) {
+  if (which === "after" && pair && !pair.before && !pair.beforeBroken) {
     go("#/");
     return { redirected: true, html: "" };
   }
@@ -430,6 +462,7 @@ async function render() {
   }
   if (token !== renderGen || view.redirected) return;
   document.querySelector("#app").innerHTML = view.html;
+  watchPhotos();
   document.querySelector("[data-action=dialog-cancel]")?.focus();
   if (view.mount) await view.mount(token);
 }
@@ -478,14 +511,14 @@ async function onAccept(next) {
   }
 }
 
-function onFile(file) {
-  if (!file || !String(file.type).startsWith("image/")) {
-    toast("請選一張照片");
-    return;
+async function onFile(file) {
+  try {
+    pendingShot = await captureFile(file);
+    shotMode = "review";
+    await render();
+  } catch (error) {
+    toast(error.message || "請選一張照片");
   }
-  pendingShot = file;
-  shotMode = "review";
-  return render();
 }
 
 let exportBusy = false;

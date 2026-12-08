@@ -376,6 +376,76 @@ test("the level turns green within about five degrees and does not block the shu
   await expect(page.getByRole("button", { name: "拍照", exact: true })).toBeEnabled();
 });
 
+async function saveShot(page, buttonName) {
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-action="shutter"]');
+    const video = document.querySelector("video");
+    const fileRow = document.querySelector("[data-file-controls]");
+    const cameraReady = Boolean(button && !button.disabled && video && video.videoWidth > 0);
+    const fallback = Boolean(fileRow && !fileRow.hidden);
+    return cameraReady || fallback;
+  });
+  const shutter = page.locator('[data-action="shutter"]');
+  if (await shutter.isEnabled()) {
+    await shutter.click();
+  } else {
+    const fixture = await writeFixture(`shot-${Date.now()}`, 180, 30, 40);
+    await page.locator("input[type=file]").setInputFiles(fixture);
+  }
+  await page.getByRole("button", { name: buttonName, exact: true }).click();
+}
+
+async function loadedWidth(locator) {
+  await expect.poll(async () => locator.evaluate((img) => (img.complete ? img.naturalWidth : 0))).toBeGreaterThan(0);
+}
+
+test("the before photo still shows after a reload", async ({ page }) => {
+  await page.goto("./");
+  await saveShot(page, "再拍前");
+  await expect(page.getByRole("link", { name: "缺後" })).toBeVisible();
+  await page.reload();
+  await loadedWidth(page.locator(".queue-item img"));
+  await page.getByRole("link", { name: "缺後" }).click();
+  await loadedWidth(page.locator(".ghost"));
+  await saveShot(page, "用這張");
+  await expect(page.getByRole("heading", { name: "對照", exact: true })).toBeVisible();
+  await loadedWidth(page.locator(".wipe-before"));
+  await loadedWidth(page.locator(".shot img[alt='前']"));
+  await loadedWidth(page.locator(".wipe-after"));
+  await loadedWidth(page.locator(".shot img[alt='後']"));
+});
+
+test("a saved photo that cannot be read shows a message", async ({ page }) => {
+  await page.goto("./");
+  await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("before-after");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("pairs", "readwrite");
+      tx.objectStore("pairs").put({
+        id: "old-before",
+        layout: "side",
+        before: { bytes: new ArrayBuffer(0), type: "image/jpeg" },
+        after: { bytes: new Uint8Array([1, 2, 3, 4]).buffer, type: "image/jpeg" },
+        tilt: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await page.goto("./#/pair/old-before");
+  await expect(page.locator(".shot").nth(0)).toContainText("這張沒存好，請重拍");
+  await expect.poll(async () => page.locator(".shot img").count()).toBe(0);
+  await page.goto("./#/camera/old-before/after");
+  await expect(page.locator(".photo-broken")).toHaveText("這張沒存好，請重拍");
+});
+
 test("iOS asks before reading tilt, and a denial hides the guide", async ({ browser, baseURL }) => {
   const granted = await phoneContext(browser, baseURL, () => {
     DeviceOrientationEvent.requestPermission = () => {
